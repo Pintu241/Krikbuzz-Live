@@ -1,41 +1,27 @@
 # Krikbuzz Live — Architecture
 
 ## Overview
-Krikbuzz Live uses a modular-monolith architecture: one React client, one Node/Express API process, a realtime hub, a demo ball simulator, MongoDB persistence and optional Gemini AI tasks. Modules are kept separate in code without the operational overhead of microservices.
+A modular monolith keeps the demo simple to deploy: React/Vite browser client, Express API, Socket.IO + raw WebSocket hub, MongoDB persistence and an optional Gemini integration.
 
-```mermaid
-flowchart TD
-  FAN[Fan browser] -->|REST| API[Express API]
-  FAN <-->|Socket.IO / WebSocket| HUB[Realtime hub]
-  API --> DB[(MongoDB)]
-  SIM[Ball simulator] --> DB
-  SIM --> HUB
-  HUB --> FAN
-  SIM --> AI[Async AI commentary]
-  AI --> GEM[Gemini API]
-  API --> QA[Grounded match Q&A]
-  QA --> DB
-```
+## Ball event flow
+1. Simulator generates a delivery and assigns the next match sequence.
+2. Ball is stored in MongoDB and match score state is updated.
+3. The event is published to all connected match subscribers.
+4. Commentary generation happens asynchronously and cannot block the score event.
+5. At the end of each six-legal-ball over, predictions are scored: exact bucket 10 points, adjacent bucket 3, distant bucket 0.
 
-## Ball journey
-1. The simulator generates a delivery for match `demo`.
-2. The backend assigns a monotonically increasing match sequence number.
-3. It stores the delivery and updates score state.
-4. The hub broadcasts the ball event to connected fans.
-5. AI commentary is generated separately; a slow AI response never blocks score updates.
-
-## Reconnect
-The browser remembers the last applied `seq`. On reconnect it sends `matchId` and `since`. The server fetches all stored deliveries with `seq > since`, sorts them ascending and replays them. The browser de-duplicates by sequence. A production-grade replay/live handoff should use a per-match queue or Redis Streams to close the race between replay and live subscription.
+## Reconnect and ordering
+The browser stores its last applied sequence and sends it as since. The hub subscribes the client, buffers events arriving during replay, reads persisted balls with seq greater than since in ascending order, then flushes buffered events above the last replayed sequence. Clients de-duplicate by sequence. MongoDB is the replay source of truth.
 
 ## Data model
-- User: name, normalized email, password hash, fan/admin role.
-- Match: teams, innings, runs, wickets, legal balls, next sequence.
-- Ball: match id, sequence, innings, over, ball, runs, extras, wicket, legal flag, commentary.
-- Prediction: user, match, innings, over, bucket, points; unique index prevents duplicate predictions.
-- ChatMessage: match, user, text and timestamp.
+- User: display name, normalized unique email, bcrypt password hash, fan/admin role.
+- Match: teams, innings, runs, wickets, legal ball count, next sequence, current-over runs.
+- Ball: match id, sequence, innings, over, ball, runs, extras, wicket, legal flag, batsman, bowler and commentary.
+- Prediction: match, user, innings, over, bucket, score and scored flag; compound unique index prevents a second pick.
+- ChatMessage: match, user, display name, text and timestamp.
 
-## Scaling to 100,000 fans
-A single socket process is not enough. Run multiple API/socket instances behind a load balancer, use Redis Pub/Sub for cross-instance fan-out, retain MongoDB as durable history, cache score snapshots, queue AI tasks, add connection limits/backpressure, and measure p95/p99 latency with a realistic load test. Redis Pub/Sub is transport, not the durable event store.
+## Scaling discussion
+A single Socket.IO process is not sufficient for 100,000 concurrent fans. Run multiple API/socket instances behind a load balancer, add the Socket.IO Redis adapter for cross-instance fan-out, use a durable event log/Redis Streams for replay, shared rate-limit storage, cached score snapshots, queue AI calls, and add backpressure and p95/p99 monitoring. Redis Pub/Sub is transport, not durable history.
 
-## Trade-offs
-Socket.IO gives rooms and convenient reconnect handling. MongoDB fits the delivery document feed. AI is optional so provider failures cannot pause the match. The simulator is illustrative demo data, not an official cricket feed. Real multi-instance fan-out and high-concurrency claims require deployment and load-test evidence.
+## Trade-offs and boundaries
+Socket.IO supplies rooms and browser reconnection; a raw ws endpoint is included for the required contract. MongoDB stores the match event history. AI is deliberately outside the critical scoring path. The demo simulator is not an official data provider. The 50-client/1-second target and 100k-fan architecture need deployment and load-test evidence.
