@@ -8,11 +8,13 @@ import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { bucketFor, pointsFor } from './scoring.js';
 
 const app=express();
 app.use(cors({origin:process.env.CLIENT_ORIGIN?.split(',')||true}));
 app.use(express.json({limit:'32kb'}));
 const secret=process.env.JWT_SECRET||'local-development-secret-change-me';
+if(process.env.NODE_ENV==='production'&&secret==='local-development-secret-change-me')throw new Error('Set a strong JWT_SECRET in production.');
 const Ball=model('Ball',new Schema({matchId:{type:String,index:true},seq:{type:Number,index:true},innings:Number,over:Number,ball:Number,runs:Number,extras:Number,wicket:Boolean,legal:Boolean,batsman:String,bowler:String,commentary:String,createdAt:{type:Date,default:Date.now}},{versionKey:false}).index({matchId:1,seq:1},{unique:true}));
 const Match=model('Match',new Schema({_id:String,homeTeam:String,awayTeam:String,runs:Number,wickets:Number,legalBalls:Number,innings:Number,nextSeq:Number,currentOverRuns:Number,status:String},{versionKey:false}));
 const User=model('User',new Schema({name:String,email:{type:String,unique:true,lowercase:true,trim:true},passwordHash:String,role:{type:String,enum:['fan','admin'],default:'fan'},createdAt:{type:Date,default:Date.now}}));
@@ -40,9 +42,9 @@ raw.on('connection',async(ws,req)=>{const u=new URL(req.url||'/','http://localho
 
 const batters=['R. Sharma','S. Gill','V. Kohli','S. Iyer','KL Rahul','H. Pandya'];
 const bowlers=['P. Cummins','M. Starc','J. Hazlewood','A. Zampa'];
-const bucket=(n:number)=>n<=5?'0-5':n<=10?'6-10':'11+';
+
 async function commentary(b:any){if(!process.env.GEMINI_API_KEY)return b.batsman+' adds '+b.runs+' run'+(b.runs===1?'':'s')+(b.wicket?' — wicket!':'.');try{const ai=new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({model:process.env.GEMINI_MODEL||'gemini-2.0-flash'});const r=await ai.generateContent('Write one short cricket commentary sentence using only these facts. Do not add facts: '+JSON.stringify({batsman:b.batsman,bowler:b.bowler,runs:b.runs,wicket:b.wicket,over:b.over,ball:b.ball}));return r.response.text().trim().slice(0,220);}catch{return b.batsman+' scores '+b.runs+'; the innings moves on.';}}
-async function scorePredictions(id:string,innings:number,over:number,total:number){const order=['0-5','6-10','11+'],actual=bucket(total),docs=await Prediction.find({matchId:id,innings,over,scored:false});for(const p of docs){const d=Math.abs(order.indexOf(p.bucket)-order.indexOf(actual));p.points=d===0?10:d===1?3:0;p.scored=true;await p.save();}io.to(room(id)).emit('leaderboard:update',{matchId:id,innings,over,actual});}
+async function scorePredictions(id:string,innings:number,over:number,total:number){const actual=bucketFor(total),docs=await Prediction.find({matchId:id,innings,over,scored:false});for(const p of docs){p.points=pointsFor(p.bucket,actual);p.scored=true;await p.save();}io.to(room(id)).emit('leaderboard:update',{matchId:id,innings,over,actual});}
 let busy=false;
 async function simulate(id='demo'){if(busy)return null;busy=true;try{const m:any=await Match.findById(id);if(!m)return null;const over=Math.floor(m.legalBalls/6),ballNo=m.legalBalls%6+1,o=Math.random(),wicket=o>.94&&m.wickets<9,runs=wicket?0:o<.18?0:o<.43?1:o<.57?2:o<.65?3:o<.86?4:6;const b:any={type:'ball',matchId:id,seq:m.nextSeq,innings:m.innings,over,ball:ballNo,runs,extras:0,wicket,legal:true,batsman:batters[(m.nextSeq-1)%batters.length],bowler:bowlers[over%bowlers.length]};m.runs+=runs;if(wicket)m.wickets++;m.legalBalls++;m.nextSeq++;m.currentOverRuns=(m.currentOverRuns||0)+runs;await Ball.create(b);await m.save();b.score={runs:m.runs,wickets:m.wickets,legalBalls:m.legalBalls};publish(id,b);if(m.legalBalls%6===0){await scorePredictions(id,m.innings,over,m.currentOverRuns);m.currentOverRuns=0;await m.save();}void commentary(b).then(async text=>{await Ball.updateOne({matchId:id,seq:b.seq},{$set:{commentary:text}});io.to(room(id)).emit('commentary',{seq:b.seq,commentary:text});});return b;}finally{busy=false;}}
 app.post('/api/matches/:id/simulate',auth,admin,async(req:any,res)=>{const b=await simulate(req.params.id);if(!b)return res.status(404).json({message:'Match not found.'});res.status(202).json({ball:b});});
