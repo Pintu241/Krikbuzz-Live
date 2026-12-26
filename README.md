@@ -23,7 +23,7 @@ React + Vite · Node.js + Express · MongoDB + Mongoose · Socket.IO + ws · JWT
 5. Open http://localhost:5173.
 
 ## Admin account
-Set ADMIN_EMAIL to the email address you will use, then sign up with that email. The backend assigns the admin role server-side. Keep the JWT secret private.
+Set ADMIN_EMAIL and a private ADMIN_SIGNUP_TOKEN in the server environment. Sign up with that email and enter the token in the optional invite field. The backend assigns the admin role server-side only when both match. Keep both values private.
 
 ## Docker
 Create the local .env file first, then run docker compose up --build. Open http://localhost:8080. Nginx proxies API and Socket.IO/WebSocket traffic to the API container.
