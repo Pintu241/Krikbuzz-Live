@@ -85,11 +85,11 @@ export default function Scoreboard({ match, balls, status, user, onSimulate }) {
       {/* Broadcast Header Strip */}
       <div className="espn-topbar">
         <div className="espn-match-tag">
-          <span className="espn-series">MATCH CENTRE</span>
+          <span className="espn-series">Matchday</span>
           <span className="espn-sep" aria-hidden="true">·</span>
-          <span>INNINGS {match.innings ?? 1}</span>
+          <span>Innings {match.innings ?? 1}</span>
           <span className="espn-sep" aria-hidden="true">·</span>
-          <span style={{ textTransform: 'uppercase' }}>{match.status || 'live'}</span>
+          <span style={{ textTransform: 'capitalize' }}>{match.status || 'live'}</span>
         </div>
 
         <div className="espn-topbar-right">
@@ -155,25 +155,25 @@ export default function Scoreboard({ match, balls, status, user, onSimulate }) {
       <div className="espn-telemetry">
         <div className="espn-panel">
           <div className="espn-panel-head">
-            <span>AT THE CREASE</span>
+            <span>On the crease</span>
             {latest && <span className="espn-ball-ref">Ball {latest.over + 1}.{latest.ball}</span>}
           </div>
           <div className="espn-matchup-grid">
             <div className="espn-player">
-              <span className="espn-role">BATSMAN</span>
-              <strong>{latest?.batsman || 'Awaiting delivery'}</strong>
+              <span className="espn-role">Batter</span>
+              <strong>{latest?.batsman || 'Waiting for first ball'}</strong>
             </div>
             <div className="espn-player">
-              <span className="espn-role">BOWLER</span>
-              <strong>{latest?.bowler || 'Awaiting delivery'}</strong>
+              <span className="espn-role">Bowler</span>
+              <strong>{latest?.bowler || 'Waiting for first ball'}</strong>
             </div>
           </div>
         </div>
 
         <div className="espn-panel">
           <div className="espn-panel-head">
-            <span>LAST 6 DELIVERIES</span>
-            <span className="espn-ball-ref">{lastSix.length}/6 recent</span>
+            <span>Recent deliveries</span>
+            <span className="espn-ball-ref">Last {lastSix.length}</span>
           </div>
           <div className="espn-last6">
             {Array.from({ length: 6 }).map((_, idx) => {

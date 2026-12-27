@@ -3,26 +3,26 @@ export default function HeroSection() {
     <section className="hero" id="top">
       <div className="hero-copy">
         <div className="eyebrow">
-          <span aria-hidden="true">●</span> Real-Time Match Centre
+          <span aria-hidden="true">●</span> Matchday · Live Coverage
         </div>
         <h1>
-          Every delivery.
+          Cricket, felt
           <br />
-          <em>Every turning point.</em>
+          <em>ball by ball.</em>
         </h1>
         <p>
-          Follow live ball-by-ball action, ask the Gemini AI Match Companion about live scorecard
-          stats, lock next-over predictions, and join the fan stand in real time.
+          Follow every delivery as it happens, call the next over with fellow fans, and ask our
+          matchdesk anything about the live scorecard.
         </p>
       </div>
 
       <div className="hero-actions">
         <a className="btn-primary" href="#scoreboard">
-          Live Scoreboard
+          Follow the match
           <span aria-hidden="true">↓</span>
         </a>
         <a className="btn-secondary" href="#companion">
-          Ask AI Companion
+          Ask Matchdesk
         </a>
       </div>
     </section>

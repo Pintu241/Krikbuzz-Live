@@ -119,15 +119,27 @@ button, input, select {
 }
 
 .brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .brand-accent {
   color: var(--accent);
+}
+
+.brand-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .nav-links {

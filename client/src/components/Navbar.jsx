@@ -13,7 +13,7 @@ function initials(name = '') {
 const NAV_ITEMS = [
   { href: '#scoreboard', label: 'Scoreboard' },
   { href: '#commentary', label: 'Commentary' },
-  { href: '#companion', label: 'AI Companion' },
+  { href: '#companion', label: 'Matchdesk' },
   { href: '#predict', label: 'Predictions' },
   { href: '#chat', label: 'Fan Stand' },
 ];
@@ -67,16 +67,29 @@ export default function Navbar({ status, user, onLogout }) {
           onClick={() => setActiveHref('#scoreboard')}
         >
           <span className="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <rect x="6" y="6" width="2" height="13" rx="0.5" fill="currentColor" />
-              <rect x="11" y="6" width="2" height="13" rx="0.5" fill="currentColor" />
-              <rect x="16" y="6" width="2" height="13" rx="0.5" fill="currentColor" />
-              <rect x="5" y="4" width="6.5" height="1.6" rx="0.5" fill="#B7F56A" />
-              <rect x="12.5" y="4" width="6.5" height="1.6" rx="0.5" fill="#B7F56A" />
+            {/* Handcrafted cricket ball with angled stitched seam */}
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+              <circle cx="16" cy="16" r="13.5" fill="#132033" stroke="#2D3F5B" strokeWidth="1.5" />
+              <path
+                d="M9.5 6.5C14.5 11.5 14.5 20.5 9.5 25.5"
+                stroke="#B7F56A"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeDasharray="2.2 2.4"
+              />
+              <path
+                d="M22.5 6.5C17.5 11.5 17.5 20.5 22.5 25.5"
+                stroke="#F5F7FA"
+                strokeOpacity="0.7"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeDasharray="2.2 2.4"
+              />
             </svg>
           </span>
           <span className="brand-wordmark">
-            KRIK<span className="brand-accent">BUZZ</span>
+            krik<span className="brand-accent">buzz</span>
+            <span className="brand-tag">live</span>
           </span>
         </a>
 

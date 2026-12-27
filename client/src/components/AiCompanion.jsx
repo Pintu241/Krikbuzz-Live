@@ -38,13 +38,13 @@ export default function AiCompanion({
     <section className="card ai-card" id="companion" aria-label="AI Match Companion">
       <div className="card-header">
         <div>
-          <span className="card-kicker">AI Match Companion</span>
-          <h2 className="card-title">Ask the Match</h2>
+          <span className="card-kicker">Matchdesk</span>
+          <h2 className="card-title">Ask about the match</h2>
           <p className="card-subtitle">
-            Grounded answers computed strictly from stored scorecard &amp; ball-by-ball data.
+            Every answer is checked directly against live scorecard and ball data.
           </p>
         </div>
-        <span className="ai-grounded-pill">Gemini · Grounded</span>
+        <span className="ai-grounded-pill">Verified stats</span>
       </div>
 
       <div className="ai-chips" aria-label="Suggested questions">
