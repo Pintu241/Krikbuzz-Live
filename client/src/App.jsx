@@ -1,30 +1,356 @@
-import {useEffect,useMemo,useState} from 'react';
-import {io} from 'socket.io-client';
-export default function App(){
-const[token,setToken]=useState(()=>localStorage.getItem('krikbuzz-token')||''),[user,setUser]=useState(()=>JSON.parse(localStorage.getItem('krikbuzz-user')||'null'));
-const[mode,setMode]=useState('login'),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[adminToken,setAdminToken]=useState('');
-const[match,setMatch]=useState(null),[balls,setBalls]=useState([]),[status,setStatus]=useState('Connecting'),[question,setQuestion]=useState(''),[answer,setAnswer]=useState('');
-const[chat,setChat]=useState([]),[chatText,setChatText]=useState(''),[leaderboard,setLeaderboard]=useState([]),[bucket,setBucket]=useState('6-10'),[notice,setNotice]=useState('');
-const headers=useMemo(()=>({'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}),[token]),over=match?Math.floor(match.legalBalls/6):0;
-async function loadBoard(){const r=await fetch('/api/matches/demo/leaderboard');const d=await r.json();setLeaderboard(d.leaderboard||[])}
-useEffect(()=>{let alive=true,replayScoreRefresh=false;const since=Number(localStorage.getItem('krikbuzz-last-seq')||0);fetch('/api/matches/demo/score').then(r=>r.json()).then(d=>alive&&setMatch(d.match)).catch(()=>setStatus('API offline'));fetch('/api/matches/demo/balls?since='+since).then(r=>r.json()).then(d=>alive&&setBalls(d.balls||[]));fetch('/api/matches/demo/chat').then(r=>r.json()).then(d=>alive&&setChat(d.messages||[]));loadBoard();const s=io({auth:{matchId:'demo',since}});s.on('connect',()=>{setStatus('Live');s.emit('chat:join','demo')});s.on('disconnect',()=>{setStatus('Reconnecting');replayScoreRefresh=false});s.on('ball',e=>{if(e.type!=='ball')return;setBalls(old=>old.some(b=>b.seq===e.seq)?old:[...old,e].slice(-100));localStorage.setItem('krikbuzz-last-seq',String(Math.max(Number(localStorage.getItem('krikbuzz-last-seq')||0),e.seq)));if(e.score)setMatch(m=>m?{...m,runs:e.score.runs,wickets:e.score.wickets,legalBalls:e.score.legalBalls,overs:Math.floor(e.score.legalBalls/6)+'.'+e.score.legalBalls%6,runRate:(e.score.runs/(e.score.legalBalls/6||1)).toFixed(2)}:m);else if(!replayScoreRefresh){replayScoreRefresh=true;fetch('/api/matches/demo/score').then(r=>r.json()).then(d=>d.match&&setMatch(d.match))}});s.on('commentary',c=>setBalls(old=>old.map(b=>b.seq===c.seq?{...b,commentary:c.commentary}:b)));s.on('chat:message',m=>setChat(old=>old.some(x=>String(x._id)===String(m._id))?old:[...old,m].slice(-50)));s.on('leaderboard:update',loadBoard);return()=>{alive=false;s.disconnect()}},[]);
-async function account(e){e.preventDefault();try{const r=await fetch('/api/auth/'+mode,{method:'POST',headers,body:JSON.stringify(mode==='signup'?{name,email,password,adminToken}:{email,password})}),d=await r.json();if(!r.ok)throw Error(d.message);setToken(d.token);setUser(d.user);localStorage.setItem('krikbuzz-token',d.token);localStorage.setItem('krikbuzz-user',JSON.stringify(d.user));setNotice('Welcome, '+d.user.name)}catch(e){setNotice(e.message)}}
-function logout(){setToken('');setUser(null);localStorage.removeItem('krikbuzz-token');localStorage.removeItem('krikbuzz-user')}
-async function ask(e){e.preventDefault();const r=await fetch('/api/matches/demo/ask',{method:'POST',headers,body:JSON.stringify({question})}),d=await r.json();setAnswer(d.answer||d.message)}
-async function predict(e){e.preventDefault();const r=await fetch('/api/matches/demo/predictions',{method:'POST',headers,body:JSON.stringify({innings:match?.innings||1,over,bucket})}),d=await r.json();setNotice(r.ok?'Prediction locked for over '+(over+1):d.message)}
-async function sendChat(e){e.preventDefault();const r=await fetch('/api/matches/demo/chat',{method:'POST',headers,body:JSON.stringify({text:chatText})}),d=await r.json();if(r.ok)setChat(old=>[...old,d.message].slice(-50));setChatText('');if(!r.ok)setNotice(d.message)}
-const last=[...balls].reverse()[0];
-return <div className="shell"><header><a className="logo" href="#"><b>K</b> krik<span>buzz</span></a><div className="status"><i/> {status}</div></header><main>
-<section className="hero"><div className="eyebrow">✦ THE GAME, AS IT HAPPENS</div><h1>Every ball.<br/><em>Every moment.</em></h1><p>Your front-row seat to the game. Live scores, match moments and a little friendly competition.</p></section>
-<div className="section-head"><div><small>FEATURED MATCH</small><h2>On the crease <span>right now</span></h2></div><label>● LIVE FEED</label></div>
-<section className="score"><div className="teams"><div><b className="flag">IN</b><strong>{match?.homeTeam||'India'}</strong></div><small>VS</small><div><b className="flag aus">AU</b><strong>{match?.awayTeam||'Australia'}</strong></div></div><small>INDIA · INNINGS {match?.innings||1}</small><div className="runs">{match?.runs??'—'}<span>/{match?.wickets??'—'}</span></div><p>OVERS <b>{match?.overs||'0.0'}</b> · CRR <b>{match?.runRate||'0.00'}</b></p><div className="last">LATEST DELIVERY <strong>{last?(last.wicket?'WICKET':last.runs+' RUNS'):'Waiting for first ball…'}</strong><span>{last?'Ball '+(last.over+1)+'.'+last.ball+' · #'+last.seq:'Demo simulator is warming up'}</span></div></section>
-<div className="columns">
-<section className="panel"><small>BALL BY BALL</small><h2>How it's unfolding</h2>{[...balls].reverse().slice(0,12).map(b=><div className="delivery" key={b.seq}><b>{b.over+1}.{b.ball}</b><strong className={b.wicket?'wicket':''}>{b.wicket?'WICKET':b.runs+' RUNS'}</strong><span>{b.commentary||b.batsman+' · '+b.bowler}</span><small>#{b.seq}</small></div>)}</section>
-<section className="panel"><small>AI MATCH COMPANION</small><h2>Ask the match</h2><p>Answers are based on saved scorecard data.</p><form onSubmit={ask}><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Who's the top scorer?" aria-label="Ask the match"/><button>Ask ↗</button></form>{answer&&<div className="answer" role="status">{answer}</div>}</section>
-<section className="panel"><small>MAKE YOUR CALL</small><h2>Next-over prediction</h2><p>Predict runs in over {over+1}. Predictions lock when the over starts.</p>{user?<form onSubmit={predict}><select value={bucket} onChange={e=>setBucket(e.target.value)}><option value="0-5">0–5 runs</option><option value="6-10">6–10 runs</option><option value="11+">11+ runs</option></select><button disabled={!match||match.legalBalls%6!==0}>Lock prediction</button></form>:<p className="hint">Log in to make a prediction.</p>}</section>
-<section className="panel"><small>FAN LEADERBOARD</small><h2>Top fans</h2>{leaderboard.length?leaderboard.slice(0,8).map(x=><div className="delivery" key={x.rank}><b>#{x.rank}</b><strong>{x.name}</strong><span>{x.correct} exact</span><small>{x.points} pts</small></div>):<p>Be the first to score points.</p>}</section>
-<section className="panel"><small>THE FAN STAND</small><h2>Match chat</h2><div className="chat-list" aria-live="polite">{chat.slice(-12).map((m,i)=><div className="chat-line" key={m._id||i}><b>{m.userName}</b><span>{m.text}</span></div>)}</div>{user?<form onSubmit={sendChat}><input value={chatText} onChange={e=>setChatText(e.target.value)} maxLength="500" placeholder="Share your match reaction…"/><button>Send</button></form>:<p className="hint">Log in to join the conversation.</p>}<div className="hint">5 messages per 10 seconds · Be respectful.</div></section>
-<section className="panel"><small>YOUR ACCOUNT</small><h2>{user?'Good to see you, '+user.name:'Join the fans'}</h2>{user?<><p>{user.email} · {user.role}</p><button className="secondary" onClick={logout}>Sign out</button></>:<><div className="tabs"><button type="button" className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Log in</button><button type="button" className={mode==='signup'?'active':''} onClick={()=>setMode('signup')}>Create account</button></div><form onSubmit={account}>{mode==='signup'&&<><input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" required/><input value={adminToken} onChange={e=>setAdminToken(e.target.value)} placeholder="Admin invite token (optional)"/></>}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" required/><input type="password" minLength="8" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (8+ characters)" required/><button>{mode==='signup'?'Create account':'Log in'}</button></form></>}</section>
-</div>{notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss">×</button></div>}
-</main><footer>KRIKBUZZ LIVE <span>MADE FOR THE LOVE OF THE GAME ✦</span></footer></div>
+import { useEffect, useMemo, useState } from 'react';
+import { io } from 'socket.io-client';
+import Navbar from './components/Navbar.jsx';
+import MobileMatchBar from './components/MobileMatchBar.jsx';
+import HeroSection from './components/HeroSection.jsx';
+import Scoreboard from './components/Scoreboard.jsx';
+import CommentaryTimeline from './components/CommentaryTimeline.jsx';
+import AiCompanion from './components/AiCompanion.jsx';
+import PredictionCard from './components/PredictionCard.jsx';
+import LeaderboardCard from './components/LeaderboardCard.jsx';
+import FanChat from './components/FanChat.jsx';
+import AuthPanel from './components/AuthPanel.jsx';
+
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const apiUrl = (path) => `${API_BASE}${path}`;
+
+export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem('krikbuzz-token') || '');
+  const [user, setUser] = useState(() =>
+    JSON.parse(localStorage.getItem('krikbuzz-user') || 'null')
+  );
+  const [mode, setMode] = useState('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [adminToken, setAdminToken] = useState('');
+
+  const [match, setMatch] = useState(null);
+  const [balls, setBalls] = useState([]);
+  const [loadingBalls, setLoadingBalls] = useState(true);
+  const [status, setStatus] = useState('Connecting');
+
+  const [question, setQuestion] = useState('');
+  const [aiMessages, setAiMessages] = useState([]);
+  const [asking, setAsking] = useState(false);
+
+  const [chat, setChat] = useState([]);
+  const [chatText, setChatText] = useState('');
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [loadingBoard, setLoadingBoard] = useState(true);
+  const [bucket, setBucket] = useState('6-10');
+  const [predicting, setPredicting] = useState(false);
+  const [predictFeedback, setPredictFeedback] = useState(null);
+  const [notice, setNotice] = useState('');
+
+  const headers = useMemo(
+    () => ({
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }),
+    [token]
+  );
+
+  const over = match ? Math.floor(match.legalBalls / 6) : 0;
+
+  async function loadBoard() {
+    try {
+      const r = await fetch(apiUrl('/api/matches/demo/leaderboard'));
+      const d = await r.json();
+      setLeaderboard(d.leaderboard || []);
+    } finally {
+      setLoadingBoard(false);
+    }
+  }
+
+  useEffect(() => {
+    let alive = true;
+    let replayScoreRefresh = false;
+    const since = Number(localStorage.getItem('krikbuzz-last-seq') || 0);
+
+    fetch(apiUrl('/api/matches/demo/score'))
+      .then((r) => r.json())
+      .then((d) => alive && setMatch(d.match))
+      .catch(() => setStatus('API offline'));
+
+    fetch(apiUrl(`/api/matches/demo/balls?since=${since}`))
+      .then((r) => r.json())
+      .then((d) => alive && setBalls(d.balls || []))
+      .finally(() => alive && setLoadingBalls(false));
+
+    fetch(apiUrl('/api/matches/demo/chat'))
+      .then((r) => r.json())
+      .then((d) => alive && setChat(d.messages || []));
+
+    loadBoard();
+
+    const s = io(API_BASE || undefined, { auth: { matchId: 'demo', since } });
+
+    s.on('connect', () => {
+      setStatus('Live');
+      s.emit('chat:join', 'demo');
+    });
+
+    s.on('disconnect', () => {
+      setStatus('Reconnecting');
+      replayScoreRefresh = false;
+    });
+
+    s.on('ball', (e) => {
+      if (e.type !== 'ball') return;
+      setBalls((old) => (old.some((b) => b.seq === e.seq) ? old : [...old, e].slice(-100)));
+      localStorage.setItem(
+        'krikbuzz-last-seq',
+        String(Math.max(Number(localStorage.getItem('krikbuzz-last-seq') || 0), e.seq))
+      );
+
+      if (e.score) {
+        setMatch((m) =>
+          m
+            ? {
+                ...m,
+                runs: e.score.runs,
+                wickets: e.score.wickets,
+                legalBalls: e.score.legalBalls,
+                overs: `${Math.floor(e.score.legalBalls / 6)}.${e.score.legalBalls % 6}`,
+                runRate: (e.score.runs / (e.score.legalBalls / 6 || 1)).toFixed(2),
+              }
+            : m
+        );
+      } else if (!replayScoreRefresh) {
+        replayScoreRefresh = true;
+        fetch(apiUrl('/api/matches/demo/score'))
+          .then((r) => r.json())
+          .then((d) => d.match && setMatch(d.match));
+      }
+    });
+
+    s.on('commentary', (c) => {
+      setBalls((old) =>
+        old.map((b) => (b.seq === c.seq ? { ...b, commentary: c.commentary } : b))
+      );
+    });
+
+    s.on('chat:message', (m) => {
+      setChat((old) =>
+        old.some((x) => String(x._id) === String(m._id)) ? old : [...old, m].slice(-50)
+      );
+    });
+
+    s.on('leaderboard:update', loadBoard);
+
+    return () => {
+      alive = false;
+      s.disconnect();
+    };
+  }, []);
+
+  async function handleAccount(e) {
+    e.preventDefault();
+    try {
+      const r = await fetch(apiUrl(`/api/auth/${mode}`), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(
+          mode === 'signup' ? { name, email, password, adminToken } : { email, password }
+        ),
+      });
+      const d = await r.json();
+      if (!r.ok) throw Error(d.message);
+      setToken(d.token);
+      setUser(d.user);
+      localStorage.setItem('krikbuzz-token', d.token);
+      localStorage.setItem('krikbuzz-user', JSON.stringify(d.user));
+      setNotice(`Welcome, ${d.user.name}`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
+
+  function handleLogout() {
+    setToken('');
+    setUser(null);
+    localStorage.removeItem('krikbuzz-token');
+    localStorage.removeItem('krikbuzz-user');
+    setNotice('Signed out.');
+  }
+
+  async function handleAsk(e, preset) {
+    if (e) e.preventDefault();
+    const q = (preset ?? question).trim();
+    if (!q || asking) return;
+    setAsking(true);
+    setQuestion('');
+    setAiMessages((old) => [...old, { role: 'user', text: q }]);
+    try {
+      const r = await fetch(apiUrl('/api/matches/demo/ask'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ question: q }),
+      });
+      const d = await r.json();
+      setAiMessages((old) => [
+        ...old,
+        {
+          role: 'bot',
+          text: d.answer || d.message || 'No response received.',
+          isError: !r.ok,
+        },
+      ]);
+    } catch {
+      setAiMessages((old) => [
+        ...old,
+        {
+          role: 'bot',
+          text: 'Could not reach the AI Match Companion right now.',
+          isError: true,
+        },
+      ]);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  async function handlePredict(e) {
+    e.preventDefault();
+    if (predicting) return;
+    setPredicting(true);
+    setPredictFeedback(null);
+    try {
+      const r = await fetch(apiUrl('/api/matches/demo/predictions'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ innings: match?.innings || 1, over, bucket }),
+      });
+      const d = await r.json();
+      const msg = r.ok
+        ? `Prediction locked for Over ${over + 1} (${bucket} runs)`
+        : d.message || 'Could not save prediction.';
+      setPredictFeedback({ ok: r.ok, text: msg, over: over + 1, bucket });
+      setNotice(msg);
+    } catch {
+      const msg = 'Could not reach prediction service.';
+      setPredictFeedback({ ok: false, text: msg });
+      setNotice(msg);
+    } finally {
+      setPredicting(false);
+    }
+  }
+
+  async function handleSendChat(e) {
+    e.preventDefault();
+    if (!chatText.trim()) return;
+    const r = await fetch(apiUrl('/api/matches/demo/chat'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: chatText }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+      setChat((old) =>
+        old.some((x) => String(x._id) === String(d.message._id))
+          ? old
+          : [...old, d.message].slice(-50)
+      );
+      setChatText('');
+    } else {
+      setNotice(d.message);
+    }
+  }
+
+  async function handleSimulate() {
+    const r = await fetch(apiUrl('/api/matches/demo/simulate'), {
+      method: 'POST',
+      headers,
+    });
+    const d = await r.json();
+    if (!r.ok) setNotice(d.message || 'Could not simulate ball.');
+  }
+
+  return (
+    <>
+      <Navbar status={status} user={user} onLogout={handleLogout} />
+      <MobileMatchBar match={match} balls={balls} status={status} />
+
+      <main className="app-container">
+        <HeroSection />
+
+        <Scoreboard
+          match={match}
+          balls={balls}
+          status={status}
+          user={user}
+          onSimulate={handleSimulate}
+        />
+
+        <div className="dashboard-grid">
+          <div className="stack">
+            <CommentaryTimeline balls={balls} loading={loadingBalls} />
+            <AiCompanion
+              question={question}
+              setQuestion={setQuestion}
+              messages={aiMessages}
+              asking={asking}
+              onAsk={handleAsk}
+            />
+          </div>
+
+          <div className="stack">
+            <PredictionCard
+              match={match}
+              over={over}
+              bucket={bucket}
+              setBucket={setBucket}
+              user={user}
+              predicting={predicting}
+              feedback={predictFeedback}
+              onPredict={handlePredict}
+            />
+            <LeaderboardCard leaderboard={leaderboard} loading={loadingBoard} user={user} />
+            <FanChat
+              chat={chat}
+              chatText={chatText}
+              setChatText={setChatText}
+              user={user}
+              onSendChat={handleSendChat}
+            />
+            <AuthPanel
+              user={user}
+              mode={mode}
+              setMode={setMode}
+              name={name}
+              setName={setName}
+              email={email}
+              setEmail={setEmail}
+              password={password}
+              setPassword={setPassword}
+              adminToken={adminToken}
+              setAdminToken={setAdminToken}
+              onSubmit={handleAccount}
+              onLogout={handleLogout}
+            />
+          </div>
+        </div>
+
+        <footer className="footer">
+          <span>KRIKBUZZ LIVE · REAL-TIME MATCH CENTRE</span>
+          <span>BUILT FOR THE LOVE OF CRICKET</span>
+        </footer>
+      </main>
+
+      {notice && (
+        <div className="toast" role="status">
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="toast-close"
+            onClick={() => setNotice('')}
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </>
+  );
 }

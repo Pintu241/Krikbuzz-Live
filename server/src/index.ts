@@ -1,4 +1,6 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: new URL('../../.env', import.meta.url) });
+dotenv.config();
 import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
@@ -43,10 +45,47 @@ raw.on('connection',async(ws,req)=>{const u=new URL(req.url||'/','http://localho
 const batters=['R. Sharma','S. Gill','V. Kohli','S. Iyer','KL Rahul','H. Pandya'];
 const bowlers=['P. Cummins','M. Starc','J. Hazlewood','A. Zampa'];
 
-async function commentary(b:any){if(!process.env.GEMINI_API_KEY)return b.batsman+' adds '+b.runs+' run'+(b.runs===1?'':'s')+(b.wicket?' — wicket!':'.');try{const ai=new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({model:process.env.GEMINI_MODEL||'gemini-2.0-flash'});const r=await ai.generateContent('Write one short cricket commentary sentence using only these facts. Do not add facts: '+JSON.stringify({batsman:b.batsman,bowler:b.bowler,runs:b.runs,wicket:b.wicket,over:b.over,ball:b.ball}));return r.response.text().trim().slice(0,220);}catch{return b.batsman+' scores '+b.runs+'; the innings moves on.';}}
+async function commentary(b:any,m?:any){
+  if(!process.env.GEMINI_API_KEY)return b.batsman+' adds '+b.runs+' run'+(b.runs===1?'':'s')+(b.wicket?' — wicket!':'.');
+  try{
+    const matchData=JSON.stringify({homeTeam:m?.homeTeam,awayTeam:m?.awayTeam,innings:b.innings,status:m?.status});
+    const ballData=JSON.stringify({over:b.over+1,ball:b.ball,batsman:b.batsman,bowler:b.bowler,runs:b.runs,extras:b.extras,wicket:b.wicket});
+    const scoreData=JSON.stringify(b.score||{runs:m?.runs,wickets:m?.wickets,legalBalls:m?.legalBalls});
+    const prompt=[
+      'You are Krikbuzz AI, a professional cricket commentator.',
+      'Generate concise, engaging, natural cricket commentary for the latest delivery.',
+      '',
+      'MATCH DATA:',
+      matchData,
+      '',
+      'LATEST DELIVERY:',
+      ballData,
+      '',
+      'CURRENT SCORE:',
+      scoreData,
+      '',
+      'INSTRUCTIONS:',
+      '1. Describe only what happened in the supplied delivery.',
+      '2. Use the correct batsman and bowler names when available.',
+      '3. Mention boundaries and wickets with excitement.',
+      '4. Never invent player statistics or match events.',
+      '5. Keep commentary within 1-2 sentences.',
+      '6. Use natural sports-broadcast language.',
+      '7. Avoid repeating the same expressions.',
+      '8. If data is incomplete, provide a neutral description.',
+      '',
+      'Return only the commentary text, without markdown.',
+    ].join('\n');
+    const ai=new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({model:process.env.GEMINI_MODEL||'gemini-2.0-flash'});
+    const r=await ai.generateContent(prompt);
+    return r.response.text().replace(/[*_`#]/g,'').trim().slice(0,280);
+  }catch{
+    return b.batsman+' scores '+b.runs+'; the innings moves on.';
+  }
+}
 async function scorePredictions(id:string,innings:number,over:number,total:number){const actual=bucketFor(total),docs=await Prediction.find({matchId:id,innings,over,scored:false});for(const p of docs){p.points=pointsFor(String(p.bucket) as any,actual);p.scored=true;await p.save();}io.to(room(id)).emit('leaderboard:update',{matchId:id,innings,over,actual});}
 let busy=false;
-async function simulate(id='demo'){if(busy)return null;busy=true;try{const m:any=await Match.findById(id);if(!m)return null;const over=Math.floor(m.legalBalls/6),ballNo=m.legalBalls%6+1,o=Math.random(),wicket=o>.94&&m.wickets<9,runs=wicket?0:o<.18?0:o<.43?1:o<.57?2:o<.65?3:o<.86?4:6;const b:any={type:'ball',matchId:id,seq:m.nextSeq,innings:m.innings,over,ball:ballNo,runs,extras:0,wicket,legal:true,batsman:batters[(m.nextSeq-1)%batters.length],bowler:bowlers[over%bowlers.length]};m.runs+=runs;if(wicket)m.wickets++;m.legalBalls++;m.nextSeq++;m.currentOverRuns=(m.currentOverRuns||0)+runs;await Ball.create(b);await m.save();b.score={runs:m.runs,wickets:m.wickets,legalBalls:m.legalBalls};publish(id,b);if(m.legalBalls%6===0){await scorePredictions(id,m.innings,over,m.currentOverRuns);m.currentOverRuns=0;await m.save();}void commentary(b).then(async text=>{await Ball.updateOne({matchId:id,seq:b.seq},{$set:{commentary:text}});io.to(room(id)).emit('commentary',{seq:b.seq,commentary:text});});return b;}finally{busy=false;}}
+async function simulate(id='demo'){if(busy)return null;busy=true;try{const m:any=await Match.findById(id);if(!m)return null;const over=Math.floor(m.legalBalls/6),ballNo=m.legalBalls%6+1,o=Math.random(),wicket=o>.94&&m.wickets<9,runs=wicket?0:o<.18?0:o<.43?1:o<.57?2:o<.65?3:o<.86?4:6;const b:any={type:'ball',matchId:id,seq:m.nextSeq,innings:m.innings,over,ball:ballNo,runs,extras:0,wicket,legal:true,batsman:batters[(m.nextSeq-1)%batters.length],bowler:bowlers[over%bowlers.length]};m.runs+=runs;if(wicket)m.wickets++;m.legalBalls++;m.nextSeq++;m.currentOverRuns=(m.currentOverRuns||0)+runs;await Ball.create(b);await m.save();b.score={runs:m.runs,wickets:m.wickets,legalBalls:m.legalBalls};publish(id,b);if(m.legalBalls%6===0){await scorePredictions(id,m.innings,over,m.currentOverRuns);m.currentOverRuns=0;await m.save();}void commentary(b,m).then(async text=>{await Ball.updateOne({matchId:id,seq:b.seq},{$set:{commentary:text}});io.to(room(id)).emit('commentary',{seq:b.seq,commentary:text});});return b;}finally{busy=false;}}
 app.post('/api/matches/:id/simulate',auth,admin,async(req:any,res)=>{const b=await simulate(req.params.id);if(!b)return res.status(404).json({message:'Match not found.'});res.status(202).json({ball:b});});
 
 app.post('/api/matches/:id/predictions',auth,async(req:any,res)=>{const{innings,over,bucket:choice}=req.body||{};if(!Number.isInteger(innings)||!Number.isInteger(over)||!['0-5','6-10','11+'].includes(choice))return res.status(400).json({message:'Choose a valid innings, over and runs bucket.'});const m:any=await Match.findById(req.params.id).lean();if(!m)return res.status(404).json({message:'Match not found.'});if(innings!==m.innings||over!==Math.floor(m.legalBalls/6)||m.legalBalls%6!==0)return res.status(409).json({message:'Predictions are locked once the over has started.'});try{const p=await Prediction.create({matchId:req.params.id,userId:req.user.id,userName:req.user.name,innings,over,bucket:choice});res.status(201).json({prediction:p});}catch(e:any){res.status(e.code===11000?409:500).json({message:e.code===11000?'You have already predicted this over.':'Could not save prediction.'});}});
