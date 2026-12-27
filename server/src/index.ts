@@ -12,8 +12,25 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { bucketFor, pointsFor } from './scoring.js';
 
+const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const corsOrigin = (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
+  if (!origin || allowedOrigins.length === 0) return cb(null, true);
+  if (allowedOrigins.includes(origin)) return cb(null, true);
+  if (
+    allowedOrigins.some((o) => o.endsWith('.vercel.app')) &&
+    /^https:\/\/krikbuzz-live[a-z0-9-]*\.vercel\.app$/i.test(origin)
+  ) {
+    return cb(null, true);
+  }
+  return cb(null, false);
+};
+
 const app=express();
-app.use(cors({origin:process.env.CLIENT_ORIGIN?.split(',')||true}));
+app.use(cors({origin:corsOrigin}));
 app.use(express.json({limit:'32kb'}));
 const secret=process.env.JWT_SECRET||'local-development-secret-change-me';
 if(process.env.NODE_ENV==='production'&&secret==='local-development-secret-change-me')throw new Error('Set a strong JWT_SECRET in production.');
@@ -33,7 +50,7 @@ app.get('/api/matches/:id/balls',async(req,res)=>{const since=Math.max(0,Number(
 app.get('/api/matches/:id/score',async(req,res)=>{const m:any=await Match.findById(req.params.id).lean();if(!m)return res.status(404).json({message:'Match not found.'});res.json({match:{...m,overs:Math.floor(m.legalBalls/6)+'.'+m.legalBalls%6,runRate:m.legalBalls?(m.runs/(m.legalBalls/6)).toFixed(2):'0.00'}});});
 
 const server=http.createServer(app);
-const io=new Server(server,{cors:{origin:process.env.CLIENT_ORIGIN?.split(',')||true}});
+const io=new Server(server,{cors:{origin:corsOrigin}});
 const raw=new WebSocketServer({noServer:true});
 const rawRooms=new Map<string,Set<WebSocket>>();
 const room=(id:string)=>'match:'+id;
