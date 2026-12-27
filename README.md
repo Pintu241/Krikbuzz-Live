@@ -40,4 +40,4 @@ Create the local .env file first, then run docker compose up --build. Open http:
 ## Important limitations before production
 The simulator is demo data, not an official cricket feed. Redis multi-instance fan-out, a durable distributed rate limiter, innings-summary generation, push notifications and a measured 50-client/100k-client load test are not included. Check GitHub Actions after pushes; do not claim the 1-second performance target without a real deployed load test.
 
-See ARCHITECTURE.md, INTERVIEW_GUIDE.md, AI_USAGE.md and TESTING.md. Never commit .env or API keys.
+See ARCHITECTURE.md, AI_USAGE.md and TESTING.md. Never commit .env or API keys.
