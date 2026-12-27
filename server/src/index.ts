@@ -20,10 +20,7 @@ const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
 const corsOrigin = (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
   if (!origin || allowedOrigins.length === 0) return cb(null, true);
   if (allowedOrigins.includes(origin)) return cb(null, true);
-  if (
-    allowedOrigins.some((o) => o.endsWith('.vercel.app')) &&
-    /^https:\/\/krikbuzz-live[a-z0-9-]*\.vercel\.app$/i.test(origin)
-  ) {
+  if (/^https:\/\/krikbuzz-live[a-z0-9-]*\.vercel\.app$/i.test(origin)) {
     return cb(null, true);
   }
   return cb(null, false);
